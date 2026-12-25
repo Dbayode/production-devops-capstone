@@ -1,115 +1,154 @@
-const products = [
-  {
-    id: 1,
-    name: "Laptop",
-    price: 850,
-    stock: 10
-  },
-  {
-    id: 2,
-    name: "Wireless Mouse",
-    price: 25,
-    stock: 50
-  },
-  {
-    id: 3,
-    name: "Mechanical Keyboard",
-    price: 75,
-    stock: 20
-  }
-];
+const pool = require("../config/db");
 
-let nextId = 4;
+const fields = "id, name, price::float8 AS price, stock";
 
 function validProduct(body) {
   return (
     body &&
     typeof body.name === "string" &&
     body.name.trim().length > 0 &&
+    body.name.trim().length <= 150 &&
     Number.isFinite(body.price) &&
     body.price >= 0 &&
+    body.price <= 99999999.99 &&
     Number.isInteger(body.stock) &&
-    body.stock >= 0
+    body.stock >= 0 &&
+    body.stock <= 2147483647
   );
 }
 
-exports.getProducts = (req, res) => {
-  res.status(200).json(products);
+function validId(id) {
+  return /^[1-9]\d*$/.test(id) &&
+    Number(id) <= 2147483647;
+}
+
+// Retrieve all products
+exports.getProducts = async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT ${fields} FROM products ORDER BY id`
+    );
+
+    res.status(200).json(result.rows);
+  } catch (error) {
+    next(error);
+  }
 };
 
-exports.getProductById = (req, res) => {
-  const product = products.find(
-    p => p.id === Number(req.params.id)
-  );
+// Retrieve a single product
+exports.getProductById = async (req, res, next) => {
+  try {
+    if (!validId(req.params.id)) {
+      return res.status(400).json({
+        message: "Invalid product ID"
+      });
+    }
 
-  if (!product) {
-    return res.status(404).json({
-      message: "Product not found"
-    });
+    const result = await pool.query(
+      `SELECT ${fields} FROM products WHERE id = $1`,
+      [req.params.id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        message: "Product not found"
+      });
+    }
+
+    res.status(200).json(result.rows[0]);
+  } catch (error) {
+    next(error);
   }
-
-  res.json(product);
 };
 
-exports.createProduct = (req, res) => {
-  if (!validProduct(req.body)) {
-    return res.status(400).json({
-      message: "Invalid product details"
-    });
+// Create a new product
+exports.createProduct = async (req, res, next) => {
+  try {
+    if (!validProduct(req.body)) {
+      return res.status(400).json({
+        message: "Invalid product details"
+      });
+    }
+
+    const { name, price, stock } = req.body;
+
+    const result = await pool.query(
+      `INSERT INTO products (name, price, stock)
+       VALUES ($1, $2, $3)
+       RETURNING ${fields}`,
+      [name.trim(), price, stock]
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (error) {
+    next(error);
   }
-
-  const { name, price, stock } = req.body;
-
-  const product = {
-    id: nextId++,
-    name: name.trim(),
-    price,
-    stock
-  };
-
-  products.push(product);
-
-  res.status(201).json(product);
 };
 
-exports.updateProduct = (req, res) => {
-  const product = products.find(
-    p => p.id === Number(req.params.id)
-  );
+// Update an existing product
+exports.updateProduct = async (req, res, next) => {
+  try {
+    if (!validId(req.params.id)) {
+      return res.status(400).json({
+        message: "Invalid product ID"
+      });
+    }
 
-  if (!product) {
-    return res.status(404).json({
-      message: "Product not found"
-    });
+    if (!validProduct(req.body)) {
+      return res.status(400).json({
+        message: "Invalid product details"
+      });
+    }
+
+    const { name, price, stock } = req.body;
+
+    const result = await pool.query(
+      `UPDATE products
+       SET name = $1,
+           price = $2,
+           stock = $3,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $4
+       RETURNING ${fields}`,
+      [name.trim(), price, stock, req.params.id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        message: "Product not found"
+      });
+    }
+
+    res.status(200).json(result.rows[0]);
+  } catch (error) {
+    next(error);
   }
-
-  if (!validProduct(req.body)) {
-    return res.status(400).json({
-      message: "Invalid product details"
-    });
-  }
-
-  product.name = req.body.name.trim();
-  product.price = req.body.price;
-  product.stock = req.body.stock;
-
-  res.json(product);
 };
 
-exports.deleteProduct = (req, res) => {
-  const index = products.findIndex(
-    p => p.id === Number(req.params.id)
-  );
+// Delete a product
+exports.deleteProduct = async (req, res, next) => {
+  try {
+    if (!validId(req.params.id)) {
+      return res.status(400).json({
+        message: "Invalid product ID"
+      });
+    }
 
-  if (index === -1) {
-    return res.status(404).json({
-      message: "Product not found"
+    const result = await pool.query(
+      "DELETE FROM products WHERE id = $1 RETURNING id",
+      [req.params.id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        message: "Product not found"
+      });
+    }
+
+    res.status(200).json({
+      message: "Product deleted successfully"
     });
+  } catch (error) {
+    next(error);
   }
-
-  products.splice(index, 1);
-
-  res.json({
-    message: "Product deleted successfully"
-  });
 };
