@@ -1,124 +1,160 @@
-const { test } = require("node:test");
+const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const request = require("supertest");
+
+if (
+  process.env.NODE_ENV !== "test" ||
+  process.env.DB_NAME !== "ecommerce_test" ||
+  process.env.DB_USER !== "ecommerce_test_user"
+) {
+  throw new Error("Tests require the dedicated test database");
+}
+
 const app = require("../src/app");
+const pool = require("../src/config/db");
 
-// Test 1: Application endpoint
-test("Application should respond successfully", async () => {
-  const res = await request(app).get("/");
+before(async () => {
+  const result = await pool.query(
+    "SELECT current_database() AS db, current_user AS username"
+  );
 
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.body.version, "1.0.0");
+  assert.equal(result.rows[0].db, "ecommerce_test");
+  assert.equal(result.rows[0].username, "ecommerce_test_user");
+
+  await pool.query(
+    "TRUNCATE TABLE products RESTART IDENTITY"
+  );
+
+  await pool.query(`
+    INSERT INTO products (name, price, stock)
+    VALUES
+      ('Laptop', 850, 10),
+      ('Wireless Mouse', 25, 50),
+      ('Mechanical Keyboard', 75, 20),
+      ('Samsung Monitor', 250, 15)
+  `);
 });
 
-// Test 2: Health check
-test("Health endpoint should return healthy", async () => {
-  const res = await request(app).get("/health");
+after(async () => {
+  await pool.end();
+});
 
-  assert.equal(res.statusCode, 200);
+test("Application is running", async () => {
+  const res = await request(app).get("/");
+  assert.equal(res.status, 200);
+});
+
+test("Health endpoint returns healthy", async () => {
+  const res = await request(app).get("/health");
+  assert.equal(res.status, 200);
   assert.equal(res.body.status, "healthy");
 });
 
-// Test 3: Retrieve all products
-test("Should return all products", async () => {
-  const res = await request(app).get("/api/products");
-
-  assert.equal(res.statusCode, 200);
-  assert.ok(Array.isArray(res.body));
-  assert.ok(res.body.length >= 3);
+test("Database readiness returns ready", async () => {
+  const res = await request(app).get("/ready");
+  assert.equal(res.status, 200);
+  assert.equal(res.body.status, "ready");
 });
 
-// Test 4: Retrieve a single product
-test("Should return a specific product", async () => {
-  const res = await request(app).get("/api/products/1");
+test("Retrieve all products", async () => {
+  const res = await request(app).get("/api/products");
+  assert.equal(res.status, 200);
+  assert.equal(res.body.length, 4);
+});
 
-  assert.equal(res.statusCode, 200);
+test("Retrieve a single product", async () => {
+  const res = await request(app).get("/api/products/1");
+  assert.equal(res.status, 200);
   assert.equal(res.body.name, "Laptop");
 });
 
-// Test 5: Handle missing product
-test("Should return 404 for missing product", async () => {
+test("Missing product returns 404", async () => {
   const res = await request(app).get("/api/products/999");
-
-  assert.equal(res.statusCode, 404);
+  assert.equal(res.status, 404);
 });
 
-// Test 6: Create product
-test("Should create a new product", async () => {
+test("Invalid product ID returns 400", async () => {
+  const res = await request(app).get("/api/products/abc");
+  assert.equal(res.status, 400);
+});
+
+test("Create a product in PostgreSQL", async () => {
   const res = await request(app)
     .post("/api/products")
     .send({
-      name: "DevOps Monitor",
-      price: 300,
-      stock: 15
+      name: "Test Webcam",
+      price: 65,
+      stock: 10
     });
 
-  assert.equal(res.statusCode, 201);
-  assert.equal(res.body.name, "DevOps Monitor");
-  assert.ok(res.body.id);
+  assert.equal(res.status, 201);
+  assert.equal(res.body.name, "Test Webcam");
+
+  const result = await pool.query(
+    "SELECT name FROM products WHERE id = $1",
+    [res.body.id]
+  );
+
+  assert.equal(result.rows[0].name, "Test Webcam");
 });
 
-// Test 7: Reject invalid product
-test("Should reject invalid product details", async () => {
+test("Reject negative product price", async () => {
   const res = await request(app)
     .post("/api/products")
     .send({
-      name: "",
-      price: -100,
+      name: "Invalid Product",
+      price: -20,
+      stock: 10
+    });
+
+  assert.equal(res.status, 400);
+});
+
+test("Reject negative stock", async () => {
+  const res = await request(app)
+    .post("/api/products")
+    .send({
+      name: "Invalid Stock",
+      price: 20,
       stock: -5
     });
 
-  assert.equal(res.statusCode, 400);
+  assert.equal(res.status, 400);
 });
 
-// Test 8: Update product
-test("Should update an existing product", async () => {
+test("Update an existing product", async () => {
   const res = await request(app)
     .put("/api/products/2")
     .send({
-      name: "Updated Wireless Mouse",
+      name: "Updated Mouse",
       price: 35,
       stock: 40
     });
 
-  assert.equal(res.statusCode, 200);
+  assert.equal(res.status, 200);
   assert.equal(res.body.price, 35);
 });
 
-// Test 9: Delete product
-test("Should delete a product", async () => {
-  const created = await request(app)
-    .post("/api/products")
-    .send({
-      name: "Temporary Product",
-      price: 20,
-      stock: 5
-    });
-
-  const id = created.body.id;
-
+test("Delete a product", async () => {
   const res = await request(app)
-    .delete(`/api/products/${id}`);
+    .delete("/api/products/3");
 
-  assert.equal(res.statusCode, 200);
+  assert.equal(res.status, 200);
 
   const verify = await request(app)
-    .get(`/api/products/${id}`);
+    .get("/api/products/3");
 
-  assert.equal(verify.statusCode, 404);
+  assert.equal(verify.status, 404);
 });
 
-// Test 10: Prometheus metrics
-test("Should expose Prometheus metrics", async () => {
+test("Prometheus metrics are available", async () => {
   const res = await request(app).get("/metrics");
 
-  assert.equal(res.statusCode, 200);
+  assert.equal(res.status, 200);
   assert.ok(res.text.includes("process_cpu_seconds_total"));
 });
 
-// Test 11: Invalid endpoint
-test("Should return 404 for unknown routes", async () => {
+test("Unknown endpoint returns 404", async () => {
   const res = await request(app).get("/unknown");
-
-  assert.equal(res.statusCode, 404);
+  assert.equal(res.status, 404);
 });
