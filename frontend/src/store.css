@@ -1,0 +1,32 @@
+.tm,.tm *{box-sizing:border-box}
+.tm{font:16px/1.45 system-ui,sans-serif;color:#132340;background:#f5f7fc;min-height:100vh}
+.tm header,.tm strong,.tm .tools,.tm label,.tm .line{display:flex;align-items:center;gap:12px}
+.tm header{background:#101d38;color:white;justify-content:space-between;padding:16px max(5%,calc((100% - 1160px)/2))}
+.tm strong{font-size:24px;letter-spacing:-1px}
+.tm main{width:90%;max-width:1160px;margin:auto;padding:28px 0 60px}
+.tm section{background:radial-gradient(circle at 94% 140%,#65dcd5 0 18%,transparent 18.2%),radial-gradient(circle at 96% 110%,#4777f7 0 30%,transparent 30.2%),linear-gradient(105deg,#132c60,#234dbb);padding:clamp(22px,4vw,54px);border-radius:20px;color:white}
+.tm small{font-weight:650;letter-spacing:2px;font-size:11px}
+.tm h1{font-size:clamp(32px,4.6vw,58px);letter-spacing:-.055em;line-height:1.06;margin:20px 0 12px;max-width:80%}
+.tm section p{margin:0;max-width:70%}
+.tm .tools{flex-wrap:wrap;margin:26px 0}
+.tm input,.tm select,.tm label,.tm button{font:inherit;border-radius:10px;border:1px solid #d8deea;padding:11px 14px;background:white;color:inherit;min-width:0}
+.tm label{flex:1 1 240px}
+.tm label input{width:100%;border:none;padding:0}
+.tm input[type=number]{width:145px}
+.tm button{background:#164fc9;border:none;color:white;cursor:pointer;font-weight:600}
+.tm header button{background:white;color:#14294d}
+.tm button:hover{background:#0e368b;color:white}
+.tm button:disabled{background:#e2e8f0;color:#42516a;cursor:default}
+.tm .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,207px),1fr));gap:16px}
+.tm article{display:flex;flex-direction:column;background:white;border:1px solid #dfe5f0;border-radius:16px;padding:15px}
+.tm .illustration{display:grid;place-items:center;min-height:155px;border-radius:10px}
+.tm article h3{flex:1;margin:20px 0 8px;font-size:18px}
+.tm b{font-size:22px}
+.tm article p{font-size:14px;color:#19614e;margin:4px 0 18px}
+.tm dialog{color:inherit;border:0;border-radius:18px;padding:22px;width:min(94vw,500px)}
+.tm dialog::backdrop{background:#06193599}
+.tm .line{border-bottom:1px solid #dee4ee;padding:14px 0;gap:8px}
+.tm .line>:first-child{flex:1;min-width:0;overflow-wrap:anywhere;margin:0}
+.tm .line button{display:grid;place-items:center;padding:10px}
+.tm .line p{margin:4px 0}
+@media(max-width:650px){.tm section{background:linear-gradient(110deg,#142950,#184cca)}.tm section p,.tm h1{max-width:100%}.tm label{flex-basis:100%}.tm header button{padding:10px}.tm .tools>*{flex-grow:1}}
