@@ -158,3 +158,184 @@ test("Unknown endpoint returns 404", async () => {
   const res = await request(app).get("/unknown");
   assert.equal(res.status, 404);
 });
+
+// ==========================================
+// ORDER PROCESSING INTEGRATION TESTS
+// ==========================================
+
+const customer = {
+  customer_name: "Integration Test Customer",
+  customer_email: "integration@example.com"
+};
+
+test("Create an order successfully", async () => {
+
+  const res = await request(app)
+    .post("/api/orders")
+    .send({
+      ...customer,
+      items: [
+        { product_id: 1, quantity: 1 }
+      ]
+    });
+
+  assert.equal(res.status, 201);
+  assert.equal(res.body.order.status, "pending");
+  assert.equal(res.body.order.total_amount, "850.00");
+  assert.equal(res.body.items.length, 1);
+
+  const saved = await pool.query(
+    "SELECT * FROM order_items WHERE order_id = $1",
+    [res.body.order.id]
+  );
+
+  assert.equal(saved.rows.length, 1);
+  assert.equal(saved.rows[0].quantity, 1);
+});
+
+test("Reject an empty shopping basket", async () => {
+
+  const res = await request(app)
+    .post("/api/orders")
+    .send({
+      ...customer,
+      items: []
+    });
+
+  assert.equal(res.status, 400);
+});
+
+test("Reject invalid customer email", async () => {
+
+  const res = await request(app)
+    .post("/api/orders")
+    .send({
+      customer_name: "Test User",
+      customer_email: "invalid-email",
+      items: [
+        { product_id: 1, quantity: 1 }
+      ]
+    });
+
+  assert.equal(res.status, 400);
+});
+
+test("Reject negative order quantity", async () => {
+
+  const res = await request(app)
+    .post("/api/orders")
+    .send({
+      ...customer,
+      items: [
+        { product_id: 1, quantity: -5 }
+      ]
+    });
+
+  assert.equal(res.status, 400);
+});
+
+test("Reject duplicate product IDs", async () => {
+
+  const res = await request(app)
+    .post("/api/orders")
+    .send({
+      ...customer,
+      items: [
+        { product_id: 1, quantity: 1 },
+        { product_id: 1, quantity: 2 }
+      ]
+    });
+
+  assert.equal(res.status, 400);
+});
+
+test("Reject orders with insufficient stock", async () => {
+
+  const res = await request(app)
+    .post("/api/orders")
+    .send({
+      ...customer,
+      items: [
+        { product_id: 1, quantity: 9999 }
+      ]
+    });
+
+  assert.equal(res.status, 409);
+});
+
+test("Failed transaction restores stock and creates no order", async () => {
+
+  const before = await pool.query(
+    "SELECT stock FROM products WHERE id = 1"
+  );
+
+  const ordersBefore = await pool.query(
+    "SELECT COUNT(*) FROM orders"
+  );
+
+  const res = await request(app)
+    .post("/api/orders")
+    .send({
+      ...customer,
+      items: [
+        { product_id: 1, quantity: 1 },
+        { product_id: 2, quantity: 9999 }
+      ]
+    });
+
+  assert.equal(res.status, 409);
+
+  const after = await pool.query(
+    "SELECT stock FROM products WHERE id = 1"
+  );
+
+  const ordersAfter = await pool.query(
+    "SELECT COUNT(*) FROM orders"
+  );
+
+  assert.equal(
+    before.rows[0].stock,
+    after.rows[0].stock
+  );
+
+  assert.equal(
+    ordersBefore.rows[0].count,
+    ordersAfter.rows[0].count
+  );
+});
+
+test("Prevent overselling during concurrent orders", async () => {
+
+  const product = await pool.query(
+    `INSERT INTO products (name, price, stock)
+     VALUES ('Concurrency Test Product', 100, 1)
+     RETURNING id`
+  );
+
+  const productId = product.rows[0].id;
+
+  const order = {
+    ...customer,
+    items: [
+      { product_id: productId, quantity: 1 }
+    ]
+  };
+
+  const responses = await Promise.all([
+    request(app).post("/api/orders").send(order),
+    request(app).post("/api/orders").send(order)
+  ]);
+
+  const statuses = responses
+    .map(response => response.status)
+    .sort((a, b) => a - b);
+
+  assert.deepEqual(statuses, [201, 409]);
+
+  const remaining = await pool.query(
+    "SELECT stock FROM products WHERE id = $1",
+    [productId]
+  );
+
+  assert.equal(remaining.rows[0].stock, 0);
+});
