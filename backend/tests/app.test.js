@@ -22,7 +22,7 @@ before(async () => {
   assert.equal(result.rows[0].username, "ecommerce_test_user");
 
   await pool.query(
-    "TRUNCATE TABLE products RESTART IDENTITY"
+    "TRUNCATE TABLE order_items, orders, products RESTART IDENTITY"
   );
 
   await pool.query(`
