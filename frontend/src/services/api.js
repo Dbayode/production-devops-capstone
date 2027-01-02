@@ -16,3 +16,8 @@ export const getProductById = async (id) => {
 };
 
 export default api;
+
+export const createOrder = async (orderData) => {
+  const response = await api.post("/api/orders", orderData);
+  return response.data;
+};
