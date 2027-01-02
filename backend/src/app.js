@@ -7,6 +7,7 @@ const morgan = require("morgan");
 const client = require("prom-client");
 
 const productRoutes = require("./routes/productRoutes");
+const orderRoutes = require("./routes/orderRoutes");
 const healthController = require("./controllers/healthController");
 
 const app = express();
@@ -43,6 +44,8 @@ app.get("/metrics", async (req, res) => {
 });
 
 app.use("/api/products", productRoutes);
+app.use("/api/orders", orderRoutes);
+
 app.get("/ready", healthController.readiness);
 
 app.use((req, res) => {
